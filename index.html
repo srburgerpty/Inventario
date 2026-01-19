@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sr. Burger - Control de Inventario</title>
+    <style>
+        /* --- ESTILOS VISUALES (CSS) --- */
+        :root {
+            --primary: #FFD700; /* Amarillo Sr. Burger */
+            --dark: #111;
+            --light: #f4f4f4;
+            --danger: #ffcccc; /* Rojo para alertas */
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background-color: #f9f9f9; }
+        
+        /* Encabezado */
+        header { background-color: var(--dark); color: white; padding: 15px 20px; display: flex; align-items: center; gap: 20px; }
+        header img { height: 80px; border-radius: 50%; border: 2px solid var(--primary); }
+        header h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
+        header p { margin: 0; color: #ccc; font-size: 0.9rem; }
+
+        /* Contenedor Principal */
+        .container { max-width: 1200px; margin: 20px auto; padding: 20px; background: white; box-shadow: 0 2px 10px rgba(0,0,0,0.1); border-radius: 8px; }
+
+        /* Botones y Menú */
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        button { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-primary { background-color: var(--primary); color: var(--dark); }
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-danger { background-color: #dc3545; color: white; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* Tabla Estilo Excel */
+        .table-responsive { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.95rem; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: var(--dark); color: white; position: sticky; top: 0; }
+        
+        /* Inputs dentro de la tabla */
+        input[type="number"], input[type="text"] { width: 100%; padding: 5px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 3px; }
+        input[type="number"] { text-align: center; font-weight: bold; }
+        
+        /* Alertas visuales */
+        .low-stock { background-color: var(--danger) !important; animation: pulse 2s infinite; }
+        
+        /* Totales */
+        .summary-box { background: var(--light); padding: 15px; border-left: 5px solid var(--primary); margin-top: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .total-cost { font-size: 1.5rem; font-weight: bold; color: var(--dark); }
+
+        /* Modal para agregar productos */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+        .modal-content { background: white; padding: 20px; border-radius: 8px; width: 400px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group select, .form-group input { width: 100%; padding: 8px; }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <img src="https://i.postimg.cc/kGqNpK9v/Logo(1).jpg" alt="Logo Sr. Burger" onerror="this.src='https://via.placeholder.com/80?text=LOGO'">
+    <div>
+        <h1>Sr. Burger - Sistema de Inventario</h1>
+        <p>Control de Costos y Mermas</p>
+    </div>
+</header>
+
+<div class="container">
+
+    <div class="controls">
+        <button class="btn-primary" onclick="openModal()">➕ Agregar Producto</button>
+        <button class="btn-success" onclick="exportToExcel()">📥 Descargar Excel</button>
+        <button class="btn-danger" onclick="resetForNewDay()" title="Mueve el Stock Final a Inicial y borra el cierre">🔄 Iniciar Nuevo Día</button>
+    </div>
+
+    <div class="table-responsive">
+        <table id="inventoryTable">
+            <thead>
+                <tr>
+                    <th width="50">Icono</th>
+                    <th>Producto</th>
+                    <th>Costo ($)</th>
+                    <th width="80">Mínimo</th>
+                    <th width="100" style="background:#444">Stock Apertura</th>
+                    <th width="100" style="background:#444">Stock Cierre</th>
+                    <th>Consumo</th>
+                    <th>Costo Diario ($)</th>
+                    <th width="50">Acción</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <div class="summary-box">
+        <div>
+            <h3>Resumen del Día</h3>
+            <p>Calculado en base a: (Apertura - Cierre) * Costo</p>
+        </div>
+        <div class="total-cost">
+            Gasto Total: $<span id="grandTotal">0.00</span>
+        </div>
+    </div>
+</div>
+
+<div id="addModal" class="modal">
+    <div class="modal-content">
+        <h2>Nuevo Producto</h2>
+        <div class="form-group">
+            <label>Nombre del Producto:</label>
+            <input type="text" id="newName" placeholder="Ej: Pan de Hamburguesa">
+        </div>
+        <div class="form-group">
+            <label>Categoría:</label>
+            <select id="newCategory">
+                <option value="🥩">Carnes</option>
+                <option value="🍔">Panes</option>
+                <option value="🥬">Verduras</option>
+                <option value="🥫">Salsas</option>
+                <option value="🥤">Bebidas</option>
+                <option value="📦">Empaques</option>
+                <option value="🧹">Limpieza</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Costo Proveedor ($):</label>
+            <input type="number" id="newCost" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+            <label>Stock Mínimo (Alerta):</label>
+            <input type="number" id="newMin" placeholder="10">
+        </div>
+        <div style="text-align: right;">
+            <button onclick="closeModal()" style="background:#ccc">Cancelar</button>
+            <button class="btn-primary" onclick="addProduct()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- LÓGICA DEL SISTEMA (JAVASCRIPT) ---
+
+    // Datos Iniciales (Ejemplo) si no hay nada guardado
+    const defaultData = [
+        { id: 1, icon: '🥩', name: 'Carne Angus 150g', cost: 1.50, min: 20, open: 50, close: 0 },
+        { id: 2, icon: '🍔', name: 'Pan Brioche', cost: 0.40, min: 24, open: 60, close: 0 },
+        { id: 3, icon: '🧀', name: 'Queso Cheddar (Laminas)', cost: 0.10, min: 50, open: 100, close: 0 },
+        { id: 4, icon: '🥫', name: 'Salsa Sr. Burger (Litros)', cost: 5.00, min: 2, open: 5, close: 0 },
+        { id: 5, icon: '🥤', name: 'Vasos 16oz', cost: 0.05, min: 50, open: 200, close: 0 }
+    ];
+
+    let inventory = JSON.parse(localStorage.getItem('srBurgerInventory')) || defaultData;
+
+    // Función para renderizar la tabla
+    function renderTable() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        let grandTotal = 0;
+
+        inventory.forEach((item, index) => {
+            const consumption = item.open - item.close;
+            const totalCost = consumption * item.cost;
+            grandTotal += (consumption > 0 ? totalCost : 0);
+
+            // Verificar alerta de stock bajo
+            const isLowStock = item.close <= item.min && item.close !== 0; // Solo alerta si se ha contado algo
+            const rowClass = isLowStock ? 'low-stock' : '';
+
+            const row = `
+                <tr class="${rowClass}">
+                    <td style="font-size:1.5rem">${item.icon}</td>
+                    <td>${item.name}</td>
+                    <td>$${item.cost.toFixed(2)}</td>
+                    <td>${item.min}</td>
+                    <td>
+                        <input type="number" value="${item.open}" onchange="updateItem(${index}, 'open', this.value)">
+                    </td>
+                    <td>
+                        <input type="number" value="${item.close}" onchange="updateItem(${index}, 'close', this.value)">
+                    </td>
+                    <td style="font-weight:bold; color: ${consumption < 0 ? 'red' : 'green'}">
+                        ${consumption}
+                    </td>
+                    <td>$${totalCost > 0 ? totalCost.toFixed(2) : '0.00'}</td>
+                    <td>
+                        <button onclick="deleteItem(${index})" style="background:none; border:none; cursor:pointer;">🗑️</button>
+                    </td>
+                </tr>
+            `;
+            tbody.innerHTML += row;
+        });
+
+        document.getElementById('grandTotal').innerText = grandTotal.toFixed(2);
+    }
+
+    // Actualizar datos cuando el usuario escribe
+    function updateItem(index, field, value) {
+        inventory[index][field] = parseFloat(value) || 0;
+        saveData();
+        renderTable();
+    }
+
+    // Guardar en memoria del navegador
+    function saveData() {
+        localStorage.setItem('srBurgerInventory', JSON.stringify(inventory));
+    }
+
+    // Agregar nuevo producto
+    function addProduct() {
+        const name = document.getElementById('newName').value;
+        const icon = document.getElementById('newCategory').value;
+        const cost = parseFloat(document.getElementById('newCost').value);
+        const min = parseFloat(document.getElementById('newMin').value);
+
+        if (name && cost) {
+            inventory.push({
+                id: Date.now(),
+                icon: icon,
+                name: name,
+                cost: cost,
+                min: min,
+                open: 0,
+                close: 0
+            });
+            saveData();
+            renderTable();
+            closeModal();
+            // Limpiar campos
+            document.getElementById('newName').value = '';
+            document.getElementById('newCost').value = '';
+        } else {
+            alert("Por favor llena el nombre y el costo");
+        }
+    }
+
+    // Borrar item
+    function deleteItem(index) {
+        if(confirm('¿Seguro que quieres borrar este producto?')) {
+            inventory.splice(index, 1);
+            saveData();
+            renderTable();
+        }
+    }
+
+    // Funciones del Modal
+    function openModal() { document.getElementById('addModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('addModal').style.display = 'none'; }
+
+    // Función para iniciar nuevo día
+    function resetForNewDay() {
+        if(confirm("¿Estás seguro? Esto pasará el Stock de CIERRE a APERTURA y reiniciará el conteo.")) {
+            inventory.forEach(item => {
+                item.open = item.close; // Lo que sobró ayer es con lo que abro hoy
+                item.close = 0;         // Reinicio el cierre para contar hoy
+            });
+            saveData();
+            renderTable();
+        }
+    }
+
+    // Exportar a Excel (CSV)
+    function exportToExcel() {
+        let csvContent = "data:text/csv;charset=utf-8,";
+        csvContent += "Producto,Categoria,Costo Unitario,Apertura,Cierre,Consumo,Costo Total\n";
+
+        inventory.forEach(item => {
+            const consumption = item.open - item.close;
+            const total = consumption * item.cost;
+            const row = `${item.name},${item.icon},${item.cost},${item.open},${item.close},${consumption},${total.toFixed(2)}`;
+            csvContent += row + "\n";
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        const date = new Date().toISOString().slice(0,10);
+        link.setAttribute("download", `Inventario_SrBurger_${date}.csv`);
+        document.body.appendChild(link);
+        link.click();
+    }
+
+    // Inicializar
+    renderTable();
+
+</script>
+</body>
+</html>
